@@ -1,0 +1,15 @@
+{
+  "name": "whale-sonar",
+  "version": "1.0.0",
+  "description": "Whale Sonar — find the hidden whale before it moves SOL. MagicBlock Ephemeral Rollups, Solana Blitz v11.",
+  "license": "MIT",
+  "scripts": {
+    "serve": "python3 -m http.server 8791",
+    "session": "node scripts/run-session.mjs",
+    "shot": "node scripts/shot.mjs"
+  },
+  "dependencies": {
+    "@magicblock-labs/ephemeral-rollups-sdk": "^0.18.0",
+    "@solana/web3.js": "^1.98.0"
+  }
+}

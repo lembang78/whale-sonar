@@ -1,0 +1,6 @@
+node_modules/
+target/
+*-keypair.json
+*.keypair.json
+.env
+.DS_Store
