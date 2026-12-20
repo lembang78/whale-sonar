@@ -10,9 +10,9 @@ Built for **Solana Blitz v11 · Play the Market (Entertainment Finance)** on **M
 
 ## How to play (30 seconds)
 
-1. **Ping the grid.** You get a few sonar pings per round. Click cells on the 5×4 price-zone grid: a direct hit reveals the whale, a strong echo tells you it is one cell away and which direction, faint echo = two cells, silence = nothing there.
-2. **Read the pressure.** Every ping feeds the buy/sell pressure meter. Closer echoes give cleaner signal.
-3. **Call LONG or SHORT** (stake 50 / 100 / 200 paper points) before the timer runs out. The whale strikes: settlement = the **live SOL move** during the strike + a clearly labelled **simulated whale impact** by whale size.
+1. **Ping the grid.** The timer only starts on your first ping — read the screen as long as you like. You get a few sonar pings per round. Click cells on the 5×4 price-zone grid: a direct hit reveals the whale's location and size tier (never its side), a strong echo tells you it is one cell away and which direction, faint echo = two cells, silence = nothing there.
+2. **Read the pressure.** Every ping feeds the buy/sell pressure meter. It is probabilistic: closer echoes give cleaner signal, but even a direct hit only shifts the odds — the meter informs your call, it never settles it.
+3. **Call LONG or SHORT** (stake 50 / 100 / 200 paper points) before the timer runs out. The whale strikes over a **9-second window** with live SOL ticking on screen: settlement = the **live SOL move × 15 paper leverage** + a clearly labelled **simulated whale impact** by whale size (0.15% Minnow → 1.05% Leviathan). A small whale can be overturned by the real market; a Leviathan usually cannot.
 4. **Collect the whale.** Win and the whale card joins your collection — Minnow (Common) up to Leviathan (Mythic). Rarer whales pay more. Rounds level up: fewer pings, shorter timer, bigger whales.
 
 Paper points only — no real money, ever. The SOL price is live (Coinbase Exchange SOL-USD, Kraken fallback, labelled simulated feed only if both are unreachable). The whale order is **hash-committed (SHA-256) before each round** and verified at reveal, so the whale cannot move after your pings.
@@ -33,26 +33,28 @@ undelegate      ◀──────────────  commit_and_undele
   └─ ownership back to program
 ```
 
-- **Program** (`program/programs/whale-sonar`): Anchor program using `ephemeral-rollups-sdk` — `#[ephemeral]`, `#[delegate]`, `#[commit]`, `MagicIntentBundleBuilder` for commit / commit-and-undelegate, following the official MagicBlock Anchor counter pattern.
+- **Program** (`program/programs/whale-sonar`): Anchor program using `ephemeral-rollups-sdk` — `#[ephemeral]`, `#[delegate]`, `#[commit]`, `MagicIntentBundleBuilder` for commit / commit-and-undelegate, following the official MagicBlock Anchor counter pattern. Hardened after review: **per-player session PDA** (seeded with the authority key, so nobody can reset or hijack another player's session), **authority-only gameplay** (every ping/pick/reveal must be signed by the session owner), **pick-once** enforcement, and a **4-ping cap** per round.
 - **Hidden order**: only the SHA-256 commitment of `(side, tier, col, row, salt)` touches the base layer. The reveal instruction re-hashes the revealed fields on the ER and rejects any mismatch (`CommitmentMismatch`).
 - **Session script** (`scripts/run-session.mjs`): runs one full round on devnet end-to-end and writes the proof links into `config.js`, which the game UI displays in the MagicBlock panel.
 
 ### Onchain proof (Solana devnet)
 
 <!-- PROOF:START -->
+**10 proof transactions + program + session account** (devnet, hardened program):
 - **Program (devnet):** [`G11EiWeLsHtvfDMf2TsXES6C13r2MrKf3JLZcs535J9p`](https://explorer.solana.com/address/G11EiWeLsHtvfDMf2TsXES6C13r2MrKf3JLZcs535J9p?cluster=devnet)
-- **Session account:** [`6fVfpETDNLAzGUndN5LRoABEZv5gn2NwcnNwTREZbrp`](https://explorer.solana.com/address/6fVfpETDNLAzGUndN5LRoABEZv5gn2NwcnNwTREZbrp?cluster=devnet) — final state: 3 pings, LONG pick, whale side=buy tier=2 (Deep Whale), settled, score_delta +75, ownership restored to the program
-- 1 · Initialize + hash commitment (Solana): [`3nz736RNWT8eo2kMHY…`](https://explorer.solana.com/tx/3nz736RNWT8eo2kMHY2hrumASqtiCpYG7h5FPy5e8kW53UZFE4BykJGVAvV2gWZC5B2e1BPkwKHpxYHDFDe2d9Ed?cluster=devnet)
-- 2 · Delegate session to MagicBlock ER (Solana): [`36JtZX3LteSiQoWJbr…`](https://explorer.solana.com/tx/36JtZX3LteSiQoWJbrnybFLi6DidHS53diSe8pGJFgD766MjQHL24VWPtEQ7si9ZGtT6r9ZJcdcSJCqdTH45n6KT?cluster=devnet)
-- 3.1 · Sonar ping 1 (Ephemeral Rollup): [`hBzuyzitHGfT2BiFbG…`](https://explorer.solana.com/tx/hBzuyzitHGfT2BiFbG5vtKaShYvGra5GdoEMvbBcMk9qNbAdqQJMRszqdehyTwLoJNjBYzZfkRt4n5La66RPc2D?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app)
-- 3.2 · Sonar ping 2 (Ephemeral Rollup): [`iyFUBGCrA6oMSokCwK…`](https://explorer.solana.com/tx/iyFUBGCrA6oMSokCwKKWBUwDetHM95ZoCLHN1WvFR3p5TQWRp1tD4RgPhMquMTqt5EmAx6tJYeZrD9UWCwSJ18x?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app)
-- 3.3 · Sonar ping 3 (Ephemeral Rollup): [`3Mb82q4ffEVXjWiSdp…`](https://explorer.solana.com/tx/3Mb82q4ffEVXjWiSdpYC8Tqf3f5J9z1ps1jNSidToBrfoXwz1EjTJkq1t6kUQ3FsM4Cjj9DCTNU6mEdz7bsGcjXq?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app)
-- 4 · Record LONG pick (Ephemeral Rollup): [`3UBRPN4E1og7J44Jvd…`](https://explorer.solana.com/tx/3UBRPN4E1og7J44JvdaqQiwzxaCPkcoe8X31Em9pisH6o8EBYJgaVgj2n6Ex5Qj9hjRUUt8eWhSG6HtSdmvU9Cws?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app)
-- 5 · Reveal whale + settle vs commitment (Ephemeral Rollup): [`3LSYnSB4mHmXsQMDdC…`](https://explorer.solana.com/tx/3LSYnSB4mHmXsQMDdCaf76Lk4CyB9dXLvEaKTgcCEFK6xbyX2LEvJCZZRdhvbRfjb1qGpdnJjjoz432PHKPQBo6f?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app)
-- 6 · Commit ER state to Solana: [`4LTnVegXh1HSErHvQA…`](https://explorer.solana.com/tx/4LTnVegXh1HSErHvQAbQ2xJuWtLcNYnvoVczWHSSie8sCjNjkRdNymbTnU7aQ8izLirXztWTMdqXbp2N7aUneKbR?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app)
-- 7 · Commit + undelegate, ownership back to program: [`gvRoX9zvRLt68uLwL7…`](https://explorer.solana.com/tx/gvRoX9zvRLt68uLwL7yaPaD2xiHL2CFqwZUG2AyMuhrsFvqyDabPbW3sJjx9eJ2sh2SfDZVW3Wn4dpGfPhqMeQ5?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app)
-- 7b · Undelegate landed on Solana (validator): [`5miJbx7wneeQtxKgtd…`](https://explorer.solana.com/tx/5miJbx7wneeQtxKgtdfxrcEJtmf3BT7Jt1AhLHfhCunu8QfX9tv4DqCh6JQNoiqERYx2btSn5ehrFBHrvo6PDoUE?cluster=devnet)
-- Deploy tx: [`5uZmfRoH3PeWvWT1C…`](https://explorer.solana.com/tx/5uZmfRoH3PeWvWT1CraheBnPNCm26vXcMJd9KbVTS7y4WggX48SS29UFrkHmBDxfLVNnsg2MPnPBNtQDFUorKDJR?cluster=devnet)
+- **Session account (per-player PDA):** [`6oS5oTBuAMfngqXBv6uyBekr1LNs5cYz3bkdhzw1R2ze`](https://explorer.solana.com/address/6oS5oTBuAMfngqXBv6uyBekr1LNs5cYz3bkdhzw1R2ze?cluster=devnet) — final state: 3 pings, LONG pick, whale side=buy tier=2 (Deep Whale), settled, score_delta +75, ownership restored to the program
+- 1 · Initialize + hash commitment (Solana): [`2uUAy5ATVwwZqqV7vj…`](https://explorer.solana.com/tx/2uUAy5ATVwwZqqV7vjY7jhQARS9rYvudG6tgTFUfdhcHnuezxHWMEtd7q1XEjfy9u53DugFfzpEimYRd2H8NgKKj?cluster=devnet)
+- 2 · Delegate session to MagicBlock ER (Solana): [`2VtmzrVsvQ88nEP17y…`](https://explorer.solana.com/tx/2VtmzrVsvQ88nEP17yZzR9V23adHHMDNp6yqVdg6Q2esya9kx8GknA9ebg3Qx6jBedZkGPoNRx71qMqAsZDWBasx?cluster=devnet)
+- 3.1 · Sonar ping 1 (Ephemeral Rollup): [`2QBE4CednxQeC3aYcq…`](https://explorer.solana.com/tx/2QBE4CednxQeC3aYcqn6spVXkZDwo5EDLgXuLBJXn8k7dZGmSM3MggScFapcR5ySJ6QC6s6LUods6AYxFgZBqyUp?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app)
+- 3.2 · Sonar ping 2 (Ephemeral Rollup): [`BWS1ouEF7U1LDYZu18…`](https://explorer.solana.com/tx/BWS1ouEF7U1LDYZu18RXYRktNzVbfMJgFzkqqtYYAMBNVKq6sGUHCaXdx5xsxf8rCi3NwUjPmrng7gpSQ5SJC3D?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app)
+- 3.3 · Sonar ping 3 (Ephemeral Rollup): [`2RebNL7XmNEuRsFXWP…`](https://explorer.solana.com/tx/2RebNL7XmNEuRsFXWPkowZpbDZKjGeQ2BVmq6seR3Cyr4JhXxGVbPJszYN4yoSKARnyN7t7fKKgtNXCtd9y8P9uy?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app)
+- 4 · Record LONG pick (Ephemeral Rollup): [`4K4bMb1J8ZvhU45CRF…`](https://explorer.solana.com/tx/4K4bMb1J8ZvhU45CRFn1EC6guVpfHUagb7YdJ5Wv6HNv4wJqLC8hw163RZKbHr3zNCBkGwNsKy8GrDr8ckkzoE6m?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app)
+- 5 · Reveal whale + settle vs commitment (Ephemeral Rollup): [`3D6oY1qVDemZwfHZL9…`](https://explorer.solana.com/tx/3D6oY1qVDemZwfHZL94sXWjn8voaABFAGwi8nNvJsdEiyZHJ7rCRcEb5bmGW3S4PHRRa3RPPukHqXp1YkrV62MVa?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app)
+- 6 · Commit ER state to Solana: [`zoiGRFe3iyTLdS662w…`](https://explorer.solana.com/tx/zoiGRFe3iyTLdS662wrNdGt4rU5CnM4s697jT3rHUqWeb9QxDbLEx8NdEyP4y9YgRPim4qcTG7VxrSnAGtJKupR?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app)
+- 7 · Commit + undelegate, ownership back to program: [`4YBUz4wwSENudRCBYt…`](https://explorer.solana.com/tx/4YBUz4wwSENudRCBYtaodE3NM6212hLzfWC9hjNwArEFXBohZAbuTTPTfb4nWf22enVcX8ydBgzLMoBYT4b73Qh6?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app)
+- 7b · Undelegate landed on Solana (validator): [`3xjVwCPRciFnG11vXF…`](https://explorer.solana.com/tx/3xjVwCPRciFnG11vXFsaNFRri76CkrFykzLgFwb3gmtwPhmSM5d9w9rue1e38QZLcqkPsqneMjWC5C5azNa7ecRe?cluster=devnet)
+- Program upgrade tx (hardening): [`RRTjpN9rth3Kz1CJVs…`](https://explorer.solana.com/tx/RRTjpN9rth3Kz1CJVsgsxkhQn38enAjChisBWimuFipxTfSKNDGKensst4923LGHZ89pWqw99F96sVhSUXjDPLU?cluster=devnet)
+- Archived v1 proof (pre-hardening, 10 transactions, global session [`6fVfpETDNLAzGUndN5LRoABEZv5gn2NwcnNwTREZbrp`](https://explorer.solana.com/address/6fVfpETDNLAzGUndN5LRoABEZv5gn2NwcnNwTREZbrp?cluster=devnet)): see `proof-v1.json` — kept as backup, superseded by the proof above.
 <!-- PROOF:END -->
 
 ### Honest status

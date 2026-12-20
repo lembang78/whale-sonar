@@ -24,6 +24,12 @@ const check = (name, ok, extra = "") => { log.push(`${ok ? "PASS" : "FAIL"} ${na
 check("live price shown", (await page.textContent("#solPrice")).startsWith("$"));
 check("feed labelled Coinbase", (await page.textContent("#feedNote")).includes("Coinbase"));
 check("commitment hash shown", (await page.textContent("#commitHash")).length > 10);
+// timer must NOT run before the first ping
+const timerBefore = await page.textContent("#timerText");
+await page.waitForTimeout(2200);
+check("timer idle before first ping", timerBefore.includes("Ping a cell") && (await page.textContent("#timerText")) === timerBefore, timerBefore);
+const proofSummary = await page.textContent("#proofBox");
+check("proof count honest (txs + program + session)", /\d+ proof transactions \+ program \+ session account/.test(proofSummary), proofSummary.slice(0, 120));
 
 // controls: sound toggle, stake buttons
 await page.click("#soundBtn"); await page.click("#soundBtn");
@@ -38,8 +44,10 @@ async function playRound(pickSelector) {
     if (await cell.isEnabled()) { await cell.click(); await page.waitForTimeout(350); }
   }
   const pressure = await page.textContent("#pressureText");
+  const intelText = await page.textContent("#intel");
+  check("intel does not leak whale side", !/BUYING|SELLING|buy-side|sell-side/.test(intelText), intelText.slice(0, 100));
   await page.click(pickSelector);
-  await page.waitForSelector("#nextBtn:not([hidden])", { timeout: 15000 });
+  await page.waitForSelector("#nextBtn:not([hidden])", { timeout: 25000 });
   const reveal = await page.textContent("#reveal");
   return { pressure, reveal };
 }
@@ -57,12 +65,12 @@ r = await playRound("#shortBtn");
 check("round2 settled with verified commitment", r.reveal.includes("verified"), r.reveal.slice(0, 90));
 await page.click("#nextBtn"); await page.waitForTimeout(600);
 
-// Round 3: ping once then let timer expire is 45s — instead verify timer counts and settle via pick,
-// then check collection/HUD consistency.
+// Round 3: timer starts on first ping, counts down, then settle via pick.
+await page.locator(".cell").nth(12).click(); await page.waitForTimeout(400);
 const t1 = await page.textContent("#timerText");
 await page.waitForTimeout(2200);
 const t2 = await page.textContent("#timerText");
-check("timer counting down", t1 !== t2, `${t1} -> ${t2}`);
+check("timer counting down after first ping", t1 !== t2 && /Whale strikes in/.test(t2), `${t1} -> ${t2}`);
 r = await playRound("#longBtn");
 check("round3 settled", r.reveal.includes("verified"));
 const points = await page.textContent("#points");

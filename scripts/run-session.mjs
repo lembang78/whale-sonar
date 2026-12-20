@@ -21,7 +21,8 @@ const ER_RPC = "https://devnet-as.magicblock.app";
 const wallet = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(process.env.HOME + "/.config/solana/id.json", "utf8"))));
 const base = new Connection(BASE_RPC, "confirmed");
 const er = new Connection(ER_RPC, "confirmed");
-const [session] = PublicKey.findProgramAddressSync([Buffer.from("whale-sonar-session")], PROGRAM_ID);
+const [session] = PublicKey.findProgramAddressSync(
+  [Buffer.from("whale-sonar-session"), wallet.publicKey.toBuffer()], PROGRAM_ID);
 console.log("payer", wallet.publicKey.toBase58());
 console.log("program", PROGRAM_ID.toBase58());
 console.log("session PDA", session.toBase58());
@@ -105,12 +106,12 @@ console.log("base-layer owner after delegate:", afterDelegate?.owner.toBase58(),
 // Gameplay on the Ephemeral Rollup (zero-fee, real-time).
 for (let i = 1; i <= 3; i++) {
   txs[`3.${i} · Sonar ping ${i} (Ephemeral Rollup)`] = await send(er, "record_ping " + i,
-    ix("record_ping", [meta(session, false, true)]));
+    ix("record_ping", [meta(session, false, true), meta(wallet.publicKey, true)]));
 }
 txs["4 · Record LONG pick (Ephemeral Rollup)"] = await send(er, "record_pick",
-  ix("record_pick", [meta(session, false, true)], Buffer.from([1])));
+  ix("record_pick", [meta(session, false, true), meta(wallet.publicKey, true)], Buffer.from([1])));
 txs["5 · Reveal whale + settle vs commitment (Ephemeral Rollup)"] = await send(er, "reveal_and_settle",
-  ix("reveal_and_settle", [meta(session, false, true)],
+  ix("reveal_and_settle", [meta(session, false, true), meta(wallet.publicKey, true)],
     Buffer.concat([Buffer.from([whale.side, whale.tier, whale.col, whale.row]), whale.salt])));
 
 const commitKeys = [

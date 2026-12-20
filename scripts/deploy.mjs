@@ -13,7 +13,8 @@ const so = fs.readFileSync(process.argv[2] || new URL("../program/target/deploy/
 console.log("program", programKp.publicKey.toBase58(), "size", so.length);
 
 const existing = await conn.getAccountInfo(programKp.publicKey);
-if (existing?.executable) { console.log("already deployed"); process.exit(0); }
+const isUpgrade = Boolean(existing?.executable);
+console.log(isUpgrade ? "existing program found — upgrading in place" : "fresh deploy");
 
 async function sendTx(ixs, signers, label) {
   for (let attempt = 0; attempt < 8; attempt++) {
@@ -83,34 +84,54 @@ for (let i = 0; i < chunks.length; i += 16) {
 }
 console.log("all chunks written");
 
-// 3. Create the program account (36-byte loader metadata), then deploy.
-const programRent = await conn.getMinimumBalanceForRentExemption(36);
-await sendTx([SystemProgram.createAccount({
-  fromPubkey: payer.publicKey, newAccountPubkey: programKp.publicKey,
-  lamports: programRent, space: 36, programId: LOADER,
-})], [payer, programKp], "create program account");
-
-// 4. Deploy with max data len (2x for upgrades)
 const [programData] = PublicKey.findProgramAddressSync([programKp.publicKey.toBuffer()], LOADER);
-const maxLen = so.length * 2;
-const deployData = Buffer.alloc(4 + 8);
-deployData.writeUInt32LE(2, 0); // DeployWithMaxDataLen
-deployData.writeBigUInt64LE(BigInt(maxLen), 4);
-const sig = await sendTx([new TransactionInstruction({
-  programId: LOADER,
-  keys: [
-    { pubkey: payer.publicKey, isSigner: true, isWritable: true },
-    { pubkey: programData, isSigner: false, isWritable: true },
-    { pubkey: programKp.publicKey, isSigner: true, isWritable: true },
-    { pubkey: bufferKp.publicKey, isSigner: false, isWritable: true },
-    { pubkey: SYSVAR_RENT_PUBKEY, isSigner: false, isWritable: false },
-    { pubkey: SYSVAR_CLOCK_PUBKEY, isSigner: false, isWritable: false },
-    { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
-    { pubkey: payer.publicKey, isSigner: true, isWritable: false },
-  ],
-  data: deployData,
-})], [payer, programKp], "deploy");
-console.log("DEPLOYED", programKp.publicKey.toBase58(), "tx", sig);
+let sig;
+if (isUpgrade) {
+  // 3u. Upgrade: swap program data from the buffer (authority = payer).
+  const upgradeData = Buffer.alloc(4);
+  upgradeData.writeUInt32LE(3, 0); // Upgrade
+  sig = await sendTx([new TransactionInstruction({
+    programId: LOADER,
+    keys: [
+      { pubkey: programData, isSigner: false, isWritable: true },
+      { pubkey: programKp.publicKey, isSigner: false, isWritable: true },
+      { pubkey: bufferKp.publicKey, isSigner: false, isWritable: true },
+      { pubkey: payer.publicKey, isSigner: false, isWritable: true }, // spill
+      { pubkey: SYSVAR_RENT_PUBKEY, isSigner: false, isWritable: false },
+      { pubkey: SYSVAR_CLOCK_PUBKEY, isSigner: false, isWritable: false },
+      { pubkey: payer.publicKey, isSigner: true, isWritable: false }, // upgrade authority
+    ],
+    data: upgradeData,
+  })], [payer], "upgrade");
+} else {
+  // 3. Create the program account (36-byte loader metadata), then deploy.
+  const programRent = await conn.getMinimumBalanceForRentExemption(36);
+  await sendTx([SystemProgram.createAccount({
+    fromPubkey: payer.publicKey, newAccountPubkey: programKp.publicKey,
+    lamports: programRent, space: 36, programId: LOADER,
+  })], [payer, programKp], "create program account");
+
+  // 4. Deploy with max data len (2x for upgrades)
+  const maxLen = so.length * 2;
+  const deployData = Buffer.alloc(4 + 8);
+  deployData.writeUInt32LE(2, 0); // DeployWithMaxDataLen
+  deployData.writeBigUInt64LE(BigInt(maxLen), 4);
+  sig = await sendTx([new TransactionInstruction({
+    programId: LOADER,
+    keys: [
+      { pubkey: payer.publicKey, isSigner: true, isWritable: true },
+      { pubkey: programData, isSigner: false, isWritable: true },
+      { pubkey: programKp.publicKey, isSigner: true, isWritable: true },
+      { pubkey: bufferKp.publicKey, isSigner: false, isWritable: true },
+      { pubkey: SYSVAR_RENT_PUBKEY, isSigner: false, isWritable: false },
+      { pubkey: SYSVAR_CLOCK_PUBKEY, isSigner: false, isWritable: false },
+      { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+      { pubkey: payer.publicKey, isSigner: true, isWritable: false },
+    ],
+    data: deployData,
+  })], [payer, programKp], "deploy");
+}
+console.log(isUpgrade ? "UPGRADED" : "DEPLOYED", programKp.publicKey.toBase58(), "tx", sig);
 const info = await conn.getAccountInfo(programKp.publicKey);
 console.log("executable:", info?.executable, "owner:", info?.owner.toBase58());
 console.log("balance SOL", (await conn.getBalance(payer.publicKey)) / 1e9);

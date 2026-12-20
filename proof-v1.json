@@ -1,0 +1,16 @@
+{
+  "programId": "G11EiWeLsHtvfDMf2TsXES6C13r2MrKf3JLZcs535J9p",
+  "sessionAccount": "6fVfpETDNLAzGUndN5LRoABEZv5gn2NwcnNwTREZbrp",
+  "txs": {
+    "1 · Initialize + hash commitment (Solana)": "3nz736RNWT8eo2kMHY2hrumASqtiCpYG7h5FPy5e8kW53UZFE4BykJGVAvV2gWZC5B2e1BPkwKHpxYHDFDe2d9Ed",
+    "2 · Delegate session to MagicBlock ER (Solana)": "36JtZX3LteSiQoWJbrnybFLi6DidHS53diSe8pGJFgD766MjQHL24VWPtEQ7si9ZGtT6r9ZJcdcSJCqdTH45n6KT",
+    "3.1 · Sonar ping 1 (Ephemeral Rollup)": "hBzuyzitHGfT2BiFbG5vtKaShYvGra5GdoEMvbBcMk9qNbAdqQJMRszqdehyTwLoJNjBYzZfkRt4n5La66RPc2D",
+    "3.2 · Sonar ping 2 (Ephemeral Rollup)": "iyFUBGCrA6oMSokCwKKWBUwDetHM95ZoCLHN1WvFR3p5TQWRp1tD4RgPhMquMTqt5EmAx6tJYeZrD9UWCwSJ18x",
+    "3.3 · Sonar ping 3 (Ephemeral Rollup)": "3Mb82q4ffEVXjWiSdpYC8Tqf3f5J9z1ps1jNSidToBrfoXwz1EjTJkq1t6kUQ3FsM4Cjj9DCTNU6mEdz7bsGcjXq",
+    "4 · Record LONG pick (Ephemeral Rollup)": "3UBRPN4E1og7J44JvdaqQiwzxaCPkcoe8X31Em9pisH6o8EBYJgaVgj2n6Ex5Qj9hjRUUt8eWhSG6HtSdmvU9Cws",
+    "5 · Reveal whale + settle vs commitment (Ephemeral Rollup)": "3LSYnSB4mHmXsQMDdCaf76Lk4CyB9dXLvEaKTgcCEFK6xbyX2LEvJCZZRdhvbRfjb1qGpdnJjjoz432PHKPQBo6f",
+    "6 · Commit ER state to Solana": "4LTnVegXh1HSErHvQAbQ2xJuWtLcNYnvoVczWHSSie8sCjNjkRdNymbTnU7aQ8izLirXztWTMdqXbp2N7aUneKbR",
+    "7 · Commit + undelegate, ownership back to program": "gvRoX9zvRLt68uLwL7yaPaD2xiHL2CFqwZUG2AyMuhrsFvqyDabPbW3sJjx9eJ2sh2SfDZVW3Wn4dpGfPhqMeQ5",
+    "7b · Undelegate landed on Solana (validator)": "5miJbx7wneeQtxKgtdfxrcEJtmf3BT7Jt1AhLHfhCunu8QfX9tv4DqCh6JQNoiqERYx2btSn5ehrFBHrvo6PDoUE"
+  }
+}

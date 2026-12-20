@@ -7,6 +7,8 @@ use sha2::{Digest, Sha256};
 declare_id!("G11EiWeLsHtvfDMf2TsXES6C13r2MrKf3JLZcs535J9p");
 
 pub const SESSION_SEED: &[u8] = b"whale-sonar-session";
+/// Sonar pings allowed per round (matches the browser game's max level-1 allowance).
+pub const MAX_PINGS: u8 = 4;
 
 // side: 0 = sell (SHORT wins), 1 = buy (LONG wins). pick: 1 = LONG, 2 = SHORT.
 // state: 0 = empty, 1 = committed (hidden), 2 = revealed/settled.
@@ -15,8 +17,10 @@ pub const SESSION_SEED: &[u8] = b"whale-sonar-session";
 pub mod whale_sonar {
     use super::*;
 
-    /// Create/reset the session on Solana base layer and store the SHA-256
-    /// commitment of the hidden whale order. The order itself stays hidden
+    /// Create/reset the caller's own per-player session PDA on Solana base
+    /// layer and store the SHA-256 commitment of the hidden whale order.
+    /// The PDA is seeded with the authority key, so nobody can reset or
+    /// hijack another player's session. The order itself stays hidden
     /// until reveal_and_settle proves it against this hash.
     pub fn initialize(ctx: Context<Initialize>, commitment: [u8; 32], round: u64) -> Result<()> {
         let s = &mut ctx.accounts.session;
@@ -36,9 +40,14 @@ pub mod whale_sonar {
     /// Delegate the session PDA to a MagicBlock Ephemeral Rollup validator
     /// (remaining_accounts[0]) for real-time, zero-fee gameplay.
     pub fn delegate(ctx: Context<DelegateInput>) -> Result<()> {
+        // Only the session authority may delegate, and only their own PDA.
+        let authority = ctx.accounts.payer.key();
+        let (expected, _) =
+            Pubkey::find_program_address(&[SESSION_SEED, authority.as_ref()], &crate::ID);
+        require_keys_eq!(ctx.accounts.pda.key(), expected, WhaleError::Unauthorized);
         ctx.accounts.delegate_pda(
             &ctx.accounts.payer,
-            &[SESSION_SEED],
+            &[SESSION_SEED, authority.as_ref()],
             DelegateConfig {
                 validator: ctx.remaining_accounts.first().map(|acc| acc.key()),
                 ..Default::default()
@@ -48,19 +57,25 @@ pub mod whale_sonar {
     }
 
     /// Record a sonar ping. Runs on the Ephemeral Rollup while delegated.
+    /// Authority-only (enforced by the Play account constraints), capped at
+    /// MAX_PINGS, and closed once a pick is recorded.
     pub fn record_ping(ctx: Context<Play>) -> Result<()> {
         let s = &mut ctx.accounts.session;
         require!(s.state == 1, WhaleError::WrongState);
+        require!(s.pick == 0, WhaleError::PickAlreadyRecorded);
+        require!(s.pings < MAX_PINGS, WhaleError::PingLimitReached);
         s.pings = s.pings.saturating_add(1);
         msg!("Sonar ping #{} on ER", s.pings);
         Ok(())
     }
 
     /// Record the player's LONG (1) / SHORT (2) call on the ER.
+    /// Authority-only and pick-once: a recorded call cannot be overwritten.
     pub fn record_pick(ctx: Context<Play>, pick: u8) -> Result<()> {
         require!(pick == 1 || pick == 2, WhaleError::InvalidPick);
         let s = &mut ctx.accounts.session;
         require!(s.state == 1, WhaleError::WrongState);
+        require!(s.pick == 0, WhaleError::PickAlreadyRecorded);
         s.pick = pick;
         msg!("Player picked {}", if pick == 1 { "LONG" } else { "SHORT" });
         Ok(())
@@ -132,7 +147,8 @@ pub mod whale_sonar {
 
 #[derive(Accounts)]
 pub struct Initialize<'info> {
-    #[account(init_if_needed, payer = user, space = 8 + Session::LEN, seeds = [SESSION_SEED], bump)]
+    #[account(init_if_needed, payer = user, space = 8 + Session::LEN,
+        seeds = [SESSION_SEED, user.key().as_ref()], bump)]
     pub session: Account<'info, Session>,
     #[account(mut)]
     pub user: Signer<'info>,
@@ -150,8 +166,11 @@ pub struct DelegateInput<'info> {
 
 #[derive(Accounts)]
 pub struct Play<'info> {
-    #[account(mut, seeds = [SESSION_SEED], bump)]
+    #[account(mut, seeds = [SESSION_SEED, authority.key().as_ref()], bump,
+        constraint = session.authority == authority.key() @ WhaleError::Unauthorized)]
     pub session: Account<'info, Session>,
+    /// The session owner; must sign every gameplay instruction.
+    pub authority: Signer<'info>,
 }
 
 #[commit]
@@ -159,7 +178,8 @@ pub struct Play<'info> {
 pub struct CommitInput<'info> {
     #[account(mut)]
     pub payer: Signer<'info>,
-    #[account(mut, seeds = [SESSION_SEED], bump)]
+    #[account(mut, seeds = [SESSION_SEED, payer.key().as_ref()], bump,
+        constraint = session.authority == payer.key() @ WhaleError::Unauthorized)]
     pub session: Account<'info, Session>,
 }
 
@@ -188,4 +208,10 @@ pub enum WhaleError {
     CommitmentMismatch,
     #[msg("Session is not in a playable state")]
     WrongState,
+    #[msg("Signer is not the session authority")]
+    Unauthorized,
+    #[msg("Sonar ping limit reached for this round")]
+    PingLimitReached,
+    #[msg("Pick already recorded for this round")]
+    PickAlreadyRecorded,
 }

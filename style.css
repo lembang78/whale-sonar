@@ -163,8 +163,25 @@ footer a{color:var(--sonar)}
   .intel-panel{grid-column:1/-1}
 }
 @media (max-width:680px){
-  .wrap{padding:14px 12px 32px}
-  .board{grid-template-columns:1fr}
+  .wrap{padding:14px 12px 32px;display:flex;flex-direction:column}
+  /* Core loop first on mobile: sonar grid + LONG/SHORT above the chart.
+     .board becomes display:contents so its panels join the flex order. */
+  .topbar{order:1}
+  .step-banner{order:2}
+  .board{display:contents}
+  .sonar-panel{order:3}
+  .controls{order:4;margin-top:12px;padding:12px 14px}
+  .sonar-panel{padding:12px 14px}
+  .cell{aspect-ratio:1.55}
+  .call{padding:12px 8px 10px}
+  .step-banner{padding:7px 14px;margin:12px 0 10px}
+  .chart-panel{order:5;margin-top:16px}
+  .intel-panel{order:6;margin-top:16px}
+  .collection{order:7}
+  footer{order:8}
+  .logo{width:44px;height:44px}
+  .tagline{font-size:13.5px}
+  #chart{height:130px}
   .hud-cell{min-width:70px;padding:6px 10px}
   .hud-cell strong{font-size:18px}
   #solPrice{font-size:25px}

@@ -37,10 +37,10 @@ const cap = async (text, wait = 2600) => {
   await page.waitForTimeout(wait);
 };
 await page.waitForTimeout(1800);
-await cap("🐋 Whale Sonar — a hidden whale is about to move SOL", 3200);
-await cap("Live SOL price. The whale order is hash-committed.", 3000);
-await cap("Ping the sonar grid to find it…", 1600);
-for (const i of [6, 12, 8, 13]) {
+await cap("🐋 Whale Sonar — a hidden whale is about to move SOL", 2800);
+await cap("Live SOL price. The whale order is hash-committed.", 2400);
+await cap("Timer starts on the first ping. Scan the grid…", 1800);
+for (const i of [7, 12, 8, 13]) {
   const cell = page.locator(".cell").nth(i);
   if (await cell.isEnabled()) { await cell.click(); stamp("ping " + i); }
   await page.waitForTimeout(1500);
@@ -53,11 +53,11 @@ await page.click('.conv-btn[data-conv="2"]');
 await cap(pickLong ? "Pressure says BUY — calling LONG ▲" : "Pressure says SELL — calling SHORT ▼", 1800);
 await page.click(pickLong ? "#longBtn" : "#shortBtn");
 stamp("pick");
-await page.waitForTimeout(3400);
+await cap("Whale striking — live SOL × 15 paper leverage vs simulated impact", 9800);
 const reveal = (await page.textContent("#reveal")).replace(/\s+/g, " ").slice(0, 110);
 stamp("reveal: " + reveal);
 await cap(reveal.split(".")[0] + ".", 3800);
-await cap("Commitment verified — the whale never moved.", 3000);
+await cap("Commitment verified — the whale never moved.", 2400);
 await page.click("#nextBtn");
 await page.waitForTimeout(900);
 await cap("Round 2 — levels ramp: fewer pings, bigger whales", 2600);
@@ -70,7 +70,7 @@ const p2 = await page.textContent("#pressureText");
 const long2 = (p2.split("—")[1] || "").includes("buy");
 await cap(long2 ? "Echoes point BUY — LONG ▲" : "Echoes point SELL — SHORT ▼", 1600);
 await page.click(long2 ? "#longBtn" : "#shortBtn");
-await page.waitForTimeout(3400);
+await cap("9-second strike — the real market can overturn a small whale", 9800);
 const reveal2 = (await page.textContent("#reveal")).replace(/\s+/g, " ").slice(0, 110);
 stamp("reveal2: " + reveal2);
 await cap(reveal2.split(".")[0] + ".", 3400);
@@ -79,7 +79,8 @@ await page.waitForTimeout(1400);
 await cap("Collect whale cards — Common to Mythic 🃏", 3000);
 await page.evaluate(() => window.scrollTo({ top: 0, behavior: "smooth" }));
 await page.waitForTimeout(1300);
-await cap("⚡ Session runs on a MagicBlock Ephemeral Rollup (devnet proof in panel)", 3600);
+const proof = JSON.parse(fs.readFileSync(new URL("../proof.json", import.meta.url), "utf8"));
+await cap(`⚡ MagicBlock ER session on devnet — ${Object.keys(proof.txs).length} proof txs in panel`, 3400);
 await cap("Play free, no wallet: lembang78.github.io/whale-sonar", 3600);
 stamp("done");
 await ctx.close();

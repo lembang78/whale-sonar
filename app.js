@@ -5,12 +5,17 @@
 const $ = (id) => document.getElementById(id);
 const COLS = 5, ROWS = 4;
 const TIERS = [
-  { name: "Minnow Whale", rarity: "Common", emoji: "🐟", impact: 0.22, mult: 0.8 },
-  { name: "Reef Whale", rarity: "Rare", emoji: "🐠", impact: 0.42, mult: 1.1 },
-  { name: "Deep Whale", rarity: "Epic", emoji: "🐳", impact: 0.68, mult: 1.5 },
-  { name: "Abyss Whale", rarity: "Legendary", emoji: "🐋", impact: 1.0, mult: 2.0 },
-  { name: "Leviathan", rarity: "Mythic", emoji: "🦑", impact: 1.5, mult: 2.8 },
+  { name: "Minnow Whale", rarity: "Common", emoji: "🐟", impact: 0.15, mult: 0.8 },
+  { name: "Reef Whale", rarity: "Rare", emoji: "🐠", impact: 0.28, mult: 1.1 },
+  { name: "Deep Whale", rarity: "Epic", emoji: "🐳", impact: 0.45, mult: 1.5 },
+  { name: "Abyss Whale", rarity: "Legendary", emoji: "🐋", impact: 0.70, mult: 2.0 },
+  { name: "Leviathan", rarity: "Mythic", emoji: "🦑", impact: 1.05, mult: 2.8 },
 ];
+/* Settlement: 9s strike window. The live SOL move is scaled by labelled
+   15x paper leverage so the real market can overturn a small whale,
+   while a Leviathan's simulated impact usually holds. */
+const STRIKE_SECONDS = 9;
+const PAPER_LEVERAGE = 15;
 const ZONE_NAMES = ["−2% zone", "−1% zone", "spot zone", "+1% zone", "+2% zone"];
 const DEPTH_NAMES = ["deep", "mid-deep", "mid-shallow", "shallow"];
 
@@ -261,7 +266,7 @@ async function newRound() {
   };
   state.pingsLeft = cfg.pings; state.pinged = new Set();
   state.pressure = 50; state.pressureSamples = 0;
-  state.phase = "scanning"; state.timeLeft = cfg.seconds; state.roundSeconds = cfg.seconds;
+  state.phase = "ready"; state.timeLeft = cfg.seconds; state.roundSeconds = cfg.seconds;
   state.lockPrice = null;
   buildGrid(); renderHud(); renderPings(); renderPressure(); setStep(1);
   $("reveal").hidden = true;
@@ -276,7 +281,16 @@ async function newRound() {
   state.whale.commit = await sha256(secret);
   $("commitHash").textContent = state.whale.commit.slice(0, 24) + "…";
   $("commitHash").title = "SHA-256 commitment: " + state.whale.commit;
-  intel(`Round ${state.round}: a whale order is hidden in the grid. Its hash is committed above — it cannot change after your pings.`);
+  intel(`Round ${state.round}: a whale order is hidden in the grid. Its hash is committed above — it cannot change after your pings. Timer starts on your first ping.`);
+  clearInterval(state.timer); state.timer = null;
+  $("timerText").textContent = "Ping a cell to start the timer";
+  $("timerText").className = "";
+  $("timerFill").style.width = "100%";
+  $("timerFill").className = "";
+}
+function startTimer() {
+  if (state.phase !== "ready") return;
+  state.phase = "scanning";
   clearInterval(state.timer);
   state.timer = setInterval(tickTimer, 250);
   tickTimer();
@@ -293,31 +307,33 @@ function tickTimer() {
   if (state.timeLeft <= 0) settle(null);
 }
 function ping(r, c, btn) {
-  if (state.phase !== "scanning" || state.pingsLeft <= 0) return;
+  if ((state.phase !== "ready" && state.phase !== "scanning") || state.pingsLeft <= 0) return;
   const key = r + "," + c;
   if (state.pinged.has(key)) return;
   ensureAudio();
+  startTimer(); // countdown begins on the first ping, never on page load
   state.pinged.add(key); state.pingsLeft--;
   const w = state.whale;
   const dist = Math.abs(r - w.row) + Math.abs(c - w.col);
   const ring = document.createElement("span"); ring.className = "ring"; btn.appendChild(ring);
   setTimeout(() => ring.remove(), 850);
-  // pressure sample: true side signal, noise shrinks as pings are spent and on closer echoes
+  // Pressure sample: probabilistic side signal. Even a direct hit only
+  // shifts the odds — the meter informs the call, it never settles it.
   const closeness = dist === 0 ? 1 : dist === 1 ? 0.75 : dist === 2 ? 0.45 : 0.2;
-  const signal = (w.side === "buy" ? 1 : -1) * (14 + TIERS[w.tier].impact * 16) * closeness;
-  const noise = (Math.random() - 0.5) * 26 * (1 - closeness * 0.6);
+  const signal = (w.side === "buy" ? 1 : -1) * (7 + TIERS[w.tier].impact * 14) * closeness;
+  const noise = (Math.random() - 0.5) * 34 * (1 - closeness * 0.35);
   const sample = 50 + signal + noise;
   state.pressureSamples++;
   state.pressure += (sample - state.pressure) / state.pressureSamples;
-  state.pressure = Math.max(4, Math.min(96, state.pressure));
+  state.pressure = Math.max(12, Math.min(88, state.pressure));
   if (dist === 0) {
     btn.className = "cell hit"; btn.textContent = TIERS[w.tier].emoji;
-    intel(`DIRECT HIT in the ${ZONE_NAMES[c]}! A ${TIERS[w.tier].name} (${TIERS[w.tier].rarity}) is ${w.side === "buy" ? "BUYING ▲" : "SELLING ▼"}. Call it now.`, "hot");
+    intel(`DIRECT HIT in the ${ZONE_NAMES[c]}! A ${TIERS[w.tier].name} (${TIERS[w.tier].rarity}) is hiding there. Its side stays hidden — read the pressure, then call it.`, "hot");
     sfx.hit(); setStep(3);
   } else if (dist === 1) {
     btn.className = "cell strong"; btn.textContent = "◎";
     const dir = w.col > c ? "to the right (higher price zone)" : w.col < c ? "to the left (lower price zone)" : (w.row > r ? "deeper" : "shallower");
-    intel(`Strong echo in the ${ZONE_NAMES[c]} — the whale is one cell away, ${dir}. Pressure is ${w.side === "buy" ? "buy-side" : "sell-side"}.`, "hot");
+    intel(`Strong echo in the ${ZONE_NAMES[c]} — the whale is one cell away, ${dir}. Watch the pressure meter for its side.`, "hot");
     sfx.ping(true); setStep(Math.max(2, state.pingsLeft ? 2 : 3));
   } else if (dist === 2) {
     btn.className = "cell faint"; btn.textContent = "○";
@@ -349,8 +365,20 @@ $("longBtn").addEventListener("click", () => settle("long"));
 $("shortBtn").addEventListener("click", () => settle("short"));
 $("nextBtn").addEventListener("click", () => { ensureAudio(); sfx.click(); state.round++; save(); newRound(); });
 
+/* Fast ticker-only poll during the strike window so the live move is real. */
+async function pollTickerFast() {
+  try {
+    const r = await fetch("https://api.exchange.coinbase.com/products/SOL-USD/ticker");
+    if (!r.ok) throw new Error(r.status);
+    const tick = await r.json();
+    state.price = parseFloat(tick.price); state.priceAt = new Date(tick.time);
+    state.history.push(state.price); if (state.history.length > 90) state.history.shift();
+    renderPrice(); drawChart();
+  } catch (e) { /* keep last price; regular pollPrice keeps running */ }
+}
+
 async function settle(pick) {
-  if (state.phase !== "scanning") return;
+  if (state.phase !== "ready" && state.phase !== "scanning") return;
   state.phase = "settling";
   clearInterval(state.timer);
   ensureAudio();
@@ -363,23 +391,39 @@ async function settle(pick) {
   $("longBtn").disabled = true; $("shortBtn").disabled = true;
   document.querySelectorAll(".conv-btn").forEach(b => b.disabled = true);
   document.querySelectorAll(".cell").forEach(b => b.disabled = true);
-  $("timerText").textContent = "🐋 Whale striking…";
   sfx.strike();
   // reveal whale cell
   const cells = document.querySelectorAll(".cell");
   const whaleCell = cells[w.row * COLS + w.col];
   whaleCell.classList.add("whale-here");
   whaleCell.textContent = tier.emoji;
-  await new Promise(res => setTimeout(res, 2400));
+  // 9-second strike window: live SOL ticks on screen, scaled by labelled
+  // 15x paper leverage, against the simulated whale impact.
+  const strikeEnd = Date.now() + STRIKE_SECONDS * 1000;
+  let lastFastPoll = 0;
+  while (Date.now() < strikeEnd) {
+    const leftMs = strikeEnd - Date.now();
+    const liveSoFar = startPrice && state.price ? (state.price / startPrice - 1) * 100 : 0;
+    $("timerText").textContent =
+      `🐋 Whale striking… ${Math.ceil(leftMs / 1000)}s · SOL $${state.price ? state.price.toFixed(2) : "—"} ` +
+      `(live ${liveSoFar >= 0 ? "+" : ""}${liveSoFar.toFixed(3)}% × ${PAPER_LEVERAGE} paper leverage)`;
+    $("timerFill").style.width = Math.max(0, leftMs / (STRIKE_SECONDS * 1000) * 100) + "%";
+    if (Date.now() - lastFastPoll >= 1000) { lastFastPoll = Date.now(); pollTickerFast(); }
+    await new Promise(res => setTimeout(res, 250));
+  }
   const endPrice = state.price;
-  const liveMove = startPrice && endPrice ? (endPrice / startPrice - 1) * 100 : 0;
+  const liveMoveRaw = startPrice && endPrice ? (endPrice / startPrice - 1) * 100 : 0;
+  const liveMove = liveMoveRaw * PAPER_LEVERAGE;
   const impact = (w.side === "buy" ? 1 : -1) * tier.impact;
   const totalMove = liveMove + impact;
+  const marketOverturned = Math.sign(totalMove) !== Math.sign(impact) && totalMove !== 0;
   const verified = (await sha256(w.secret)) === w.commit;
   const reveal = $("reveal");
   reveal.hidden = false;
   const moveText = `SOL ${totalMove >= 0 ? "▲" : "▼"} ${Math.abs(totalMove).toFixed(2)}% ` +
-    `(live ${liveMove >= 0 ? "+" : ""}${liveMove.toFixed(3)}% + simulated whale impact ${impact >= 0 ? "+" : ""}${impact.toFixed(2)}%)`;
+    `(live ${liveMoveRaw >= 0 ? "+" : ""}${liveMoveRaw.toFixed(3)}% × ${PAPER_LEVERAGE} paper leverage = ${liveMove >= 0 ? "+" : ""}${liveMove.toFixed(2)}% ` +
+    `+ simulated whale impact ${impact >= 0 ? "+" : ""}${impact.toFixed(2)}%)` +
+    (marketOverturned ? " — the live market overturned the whale!" : "");
   if (!pick) {
     state.streak = 0;
     reveal.className = "reveal escaped";
@@ -440,6 +484,10 @@ async function settle(pick) {
     $("proofText").textContent = "Devnet proof links are being finalized — see the GitHub repo for the MagicBlock program and session script.";
     return;
   }
+  $("proofText").textContent =
+    `Proven on Solana devnet: hash-committed hidden order → per-player session delegated to the rollup → ` +
+    `authority-only pings, pick and reveal on the ER → committed and undelegated back to Solana. ` +
+    `${Object.keys(cfg.txs || {}).length} proof transactions + program + session account below.`;
   const key = items.filter(([k]) => /Program|Session|Delegate session|Reveal whale|Undelegate landed/.test(k));
   const rest = items.filter(i => !key.includes(i));
   for (const [k, v, href] of key) {
@@ -450,7 +498,8 @@ async function settle(pick) {
   if (rest.length) {
     const li = document.createElement("li");
     const det = document.createElement("details");
-    det.innerHTML = `<summary>All ${items.length} proof transactions</summary>`;
+    const txCount = Object.keys(cfg.txs || {}).length;
+    det.innerHTML = `<summary>All ${txCount} proof transactions + program + session account</summary>`;
     const sub = document.createElement("ul"); sub.className = "proof-links";
     for (const [k, v, href] of rest) {
       const sli = document.createElement("li");
